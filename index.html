@@ -220,11 +220,22 @@ function exifTs(ts){ var m=String(ts).match(/^(\d{4}):(\d{2}):(\d{2})[ T](\d{2})
 function shrink(file){ return new Promise(res=>{ var img=new Image(),url=URL.createObjectURL(file);
   img.onload=()=>{ var max=1280,w=img.width,h=img.height; if(Math.max(w,h)>max){ var k=max/Math.max(w,h); w=Math.round(w*k); h=Math.round(h*k);} var c=document.createElement('canvas'); c.width=w;c.height=h; c.getContext('2d').drawImage(img,0,0,w,h); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg',0.82)); };
   img.onerror=()=>{ URL.revokeObjectURL(url); res(null); }; img.src=url; }); }
-function deviceGps(){ return new Promise(res=>{ if(!navigator.geolocation) return res({}); navigator.geolocation.getCurrentPosition(p=>res({lat:p.coords.latitude,lon:p.coords.longitude}),()=>res({}),{enableHighAccuracy:true,timeout:8000,maximumAge:30000}); }); }
-function handlePhoto(file,cb){ var fr=new FileReader(); fr.onload=()=>{ var ex={ok:false}; try{ex=readExif(fr.result);}catch(e){} shrink(file).then(durl=>{ deviceGps().then(dev=>{
+// Device GPS is compulsory. On denial/failure/timeout this REJECTS, so the
+// caller can stop the submission — rather than silently sending blank coords.
+function deviceGps(){ return new Promise((res,rej)=>{
+  if(!navigator.geolocation) return rej(new Error('NO_GEO'));
+  navigator.geolocation.getCurrentPosition(
+    p=>res({lat:p.coords.latitude,lon:p.coords.longitude,acc:p.coords.accuracy}),
+    err=>rej(err),
+    {enableHighAccuracy:true,timeout:15000,maximumAge:0}); }); }
+function handlePhoto(file,cb,onGpsFail){ var fr=new FileReader(); fr.onload=()=>{ var ex={ok:false}; try{ex=readExif(fr.result);}catch(e){} shrink(file).then(durl=>{ deviceGps().then(dev=>{
   cb({ data_b64:durl?durl.split(',')[1]:'', preview:durl, mime:'image/jpeg', filename:file.name||'punch.jpg',
     exif_lat:ex.lat==null?'':ex.lat, exif_lon:ex.lon==null?'':ex.lon, exif_ts:ex.ts?exifTs(ex.ts):'',
-    device_lat:dev.lat==null?'':dev.lat, device_lon:dev.lon==null?'':dev.lon }); }); }); }; fr.readAsArrayBuffer(file); }
+    device_lat:dev.lat==null?'':dev.lat, device_lon:dev.lon==null?'':dev.lon });
+  }).catch(err=>{
+    // GPS denied, off, or timed out — do NOT submit. Tell the user to enable it.
+    if(onGpsFail) onGpsFail(err);
+  }); }); }; fr.readAsArrayBuffer(file); }
 
 /* ---------- nav ---------- */
 var ICONS={
@@ -321,9 +332,9 @@ function drawAttend(){
         '<label for="shot" class="shot" id="shotBox">'+
           '<svg viewBox="0 0 24 24"><path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20v10.5H4z"/><circle cx="12" cy="13.5" r="3.6"/></svg>'+
           'Take your logout photo<div class="hint">Use GPS Map Camera so the location is saved</div></label>'+
-        '<input id="shot" type="file" accept="image/*" capture="environment" class="hide">'+
+        '<input id="shot" type="file" accept="image/*" capture="camera" class="hide">'+
         '<div class="gps" id="gps"></div>'+
-        '<button class="btn" id="go" disabled>Record logout</button>';
+        '<button class="btn" id="go" disabled>Record logout</button>'+formFallback();
       wirePhoto();
       $('go').onclick=function(){
         var b=this; busy(b,true,'Recording…');
@@ -357,9 +368,9 @@ function drawAttend(){
           '<svg viewBox="0 0 24 24"><path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20v10.5H4z"/><circle cx="12" cy="13.5" r="3.6"/></svg>'+
           (isTL?'Upload your setup image':'Take the site photo')+
           '<div class="hint">Use GPS Map Camera so the location is saved</div></label>'+
-        '<input id="shot" type="file" accept="image/*" capture="environment" class="hide">'+
+        '<input id="shot" type="file" accept="image/*" capture="camera" class="hide">'+
         '<div class="gps" id="gps"></div>'+
-        '<button class="btn" id="go" disabled>'+(isTL?'Submit setup':'Submit attendance')+'</button>');
+        '<button class="btn" id="go" disabled>'+(isTL?'Submit setup':'Submit attendance')+'</button>'+(isTL?'':formFallback()));
 
     if((isTL && !c.poas.length)) return;
     wirePhoto();
@@ -385,7 +396,7 @@ function tlSetupOne(c, poa){
     '<label for="shot" class="shot" id="shotBox">'+
       '<svg viewBox="0 0 24 24"><path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20v10.5H4z"/><circle cx="12" cy="13.5" r="3.6"/></svg>'+
       'Take the setup photo<div class="hint">Use GPS Map Camera so the location is saved</div></label>'+
-    '<input id="shot" type="file" accept="image/*" capture="environment" class="hide">'+
+    '<input id="shot" type="file" accept="image/*" capture="camera" class="hide">'+
     '<div class="gps" id="gps"></div>'+
     '<button class="btn" id="go" disabled>Submit setup</button>'+
     '<button class="btn" id="back" style="background:var(--mist);color:var(--ink);margin-top:10px">Back to list</button>';
@@ -407,14 +418,44 @@ function planList(c){
     '<div class="row"><div class="t">'+esc(p.poa_name)+'<div style="font-size:12px;color:var(--ink-60);font-weight:500">'+esc(p.pod_id||'')+(p.activity_time?' · '+esc(p.activity_time):'')+'</div></div></div>'
   ).join('')+'</div>';
 }
+// A last-resort link for people whose camera/GPS won't work. Opens the Google
+// Form; once they submit there, the app will show them logged in/out on reload.
+var FORM_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdOjwj_OP2ZGNIhXmX5Vcw__g_8FrBaWfOniqo8k-zsH8R7bQ/viewform?usp=header';
+function formFallback(){
+  if(!FORM_URL || FORM_URL.indexOf('REPLACE_WITH')===0) return '';
+  return '<div style="margin-top:18px;padding-top:16px;border-top:1px solid var(--line);text-align:center">'+
+    '<div class="note" style="margin:0 0 8px">Camera or GPS not working?</div>'+
+    '<a href="'+FORM_URL+'" target="_blank" rel="noopener" '+
+    'style="display:inline-block;padding:11px 18px;border-radius:10px;background:var(--mist);'+
+    'color:var(--ink);font-weight:700;font-size:14px;text-decoration:none">Submit via form instead →</a>'+
+    '<div class="note" style="margin:8px 0 0;font-size:12px">After submitting the form, reopen this app to see it.</div>'+
+    '</div>';
+}
+
 function wirePhoto(){
   $('shot').onchange=function(){ var f=this.files&&this.files[0]; if(!f)return;
     var box=$('shotBox'); box.classList.remove('has'); box.innerHTML='<div class="spin" style="margin:0 auto"></div>';
-    handlePhoto(f,p=>{ S.photo=p; box.classList.add('has'); box.innerHTML='<img src="'+p.preview+'"><div class="retake">Tap to retake</div>';
-      var hasGps = p.exif_lat!=='' && p.exif_lon!=='';
-      $('gps').innerHTML = hasGps ? '<b>✓ Location saved</b> from the photo' : 'No GPS in this photo — it will still submit, but use GPS Map Camera if you can';
-      $('go').disabled=false;
-    }); };
+    $('go').disabled=true;
+    $('gps').innerHTML='Getting your location…';
+    handlePhoto(f, function(p){
+      S.photo=p; box.classList.add('has'); box.innerHTML='<img src="'+p.preview+'"><div class="retake">Tap to retake</div>';
+      var hasExif = p.exif_lat!=='' && p.exif_lon!=='';
+      var hasDev  = p.device_lat!=='' && p.device_lon!=='';
+      if(hasExif && hasDev){ $('gps').innerHTML='<b>✓ Location captured</b>'; $('go').disabled=false; }
+      else if(!hasExif){ $('gps').innerHTML='<b style="color:var(--alert)">⚠ No GPS in this photo.</b> Use GPS Map Camera and retake.'; $('go').disabled=true; }
+      else { $('gps').innerHTML='<b style="color:var(--alert)">⚠ Could not get your location.</b> Turn on GPS and retake.'; $('go').disabled=true; }
+    }, function(err){
+      // device GPS denied / off / timed out — block submission entirely
+      box.classList.remove('has');
+      box.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20v10.5H4z"/><circle cx="12" cy="13.5" r="3.6"/></svg>Take the site photo<div class="hint">Use GPS Map Camera so the location is saved</div>';
+      S.photo=null; $('go').disabled=true;
+      var msg = (err && err.code===1)
+        ? 'Location permission is blocked. Enable it for this site in your browser settings, then retake.'
+        : 'Turn on your phone\'s location (GPS), then take the photo again.';
+      $('gps').innerHTML='<b style="color:var(--alert)">⚠ Location required.</b> '+msg;
+      toast('Turn on GPS to continue', true);
+    });
+  };
 }
 
 /* ---------- TL: your team ---------- */
