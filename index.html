@@ -165,7 +165,7 @@ nav svg{width:21px;height:21px;stroke-width:2;fill:none;stroke:currentColor;stro
 
 <script>
 /* Swish Ground — attendance. Talks to the Render backend over fetch. */
-var API = 'https://swish-backend-2ge4.onrender.com';     // e.g. https://swish-ground.onrender.com
+var API = 'REPLACE_WITH_RENDER_URL';     // e.g. https://swish-ground.onrender.com
 var S = { token:null, user:null, perms:{}, photo:null };
 
 function $(id){ return document.getElementById(id); }
@@ -331,7 +331,7 @@ function drawAttend(){
         '<div class="sub">Since '+fmtTime(c.login_at)+(c.submitted_poa?' · '+esc(c.submitted_poa):'')+'</div></div>'+
         '<label for="shot" class="shot" id="shotBox">'+
           '<svg viewBox="0 0 24 24"><path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20v10.5H4z"/><circle cx="12" cy="13.5" r="3.6"/></svg>'+
-          'Take your logout photo<div class="hint">Use GPS Map Camera so the location is saved</div></label>'+
+          'Take your logout photo<div class="hint">Keep your phone GPS on when you take the photo</div></label>'+
         '<input id="shot" type="file" accept="image/*" capture="camera" class="hide">'+
         '<div class="gps" id="gps"></div>'+
         '<button class="btn" id="go" disabled>Record logout</button>'+formFallback();
@@ -367,7 +367,7 @@ function drawAttend(){
         '<label for="shot" class="shot" id="shotBox">'+
           '<svg viewBox="0 0 24 24"><path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20v10.5H4z"/><circle cx="12" cy="13.5" r="3.6"/></svg>'+
           (isTL?'Upload your setup image':'Take the site photo')+
-          '<div class="hint">Use GPS Map Camera so the location is saved</div></label>'+
+          '<div class="hint">Keep your phone GPS on when you take the photo</div></label>'+
         '<input id="shot" type="file" accept="image/*" capture="camera" class="hide">'+
         '<div class="gps" id="gps"></div>'+
         '<button class="btn" id="go" disabled>'+(isTL?'Submit setup':'Submit attendance')+'</button>'+(isTL?'':formFallback()));
@@ -395,7 +395,7 @@ function tlSetupOne(c, poa){
     '<div class="hero"><div class="big">Setup image</div><div class="sub">'+esc(poa)+'</div></div>'+
     '<label for="shot" class="shot" id="shotBox">'+
       '<svg viewBox="0 0 24 24"><path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20v10.5H4z"/><circle cx="12" cy="13.5" r="3.6"/></svg>'+
-      'Take the setup photo<div class="hint">Use GPS Map Camera so the location is saved</div></label>'+
+      'Take the setup photo<div class="hint">Keep your phone GPS on when you take the photo</div></label>'+
     '<input id="shot" type="file" accept="image/*" capture="camera" class="hide">'+
     '<div class="gps" id="gps"></div>'+
     '<button class="btn" id="go" disabled>Submit setup</button>'+
@@ -439,15 +439,16 @@ function wirePhoto(){
     $('gps').innerHTML='Getting your location…';
     handlePhoto(f, function(p){
       S.photo=p; box.classList.add('has'); box.innerHTML='<img src="'+p.preview+'"><div class="retake">Tap to retake</div>';
-      var hasExif = p.exif_lat!=='' && p.exif_lon!=='';
-      var hasDev  = p.device_lat!=='' && p.device_lon!=='';
-      if(hasExif && hasDev){ $('gps').innerHTML='<b>✓ Location captured</b>'; $('go').disabled=false; }
-      else if(!hasExif){ $('gps').innerHTML='<b style="color:var(--alert)">⚠ No GPS in this photo.</b> Use GPS Map Camera and retake.'; $('go').disabled=true; }
+      // Only the phone's live GPS matters now. The photo itself no longer needs
+      // embedded GPS, so a plain phone-camera shot is fine as long as the phone's
+      // location came through (handlePhoto rejects to onGpsFail if it didn't).
+      var hasDev = p.device_lat!=='' && p.device_lon!=='';
+      if(hasDev){ $('gps').innerHTML='<b>✓ Location captured</b>'; $('go').disabled=false; }
       else { $('gps').innerHTML='<b style="color:var(--alert)">⚠ Could not get your location.</b> Turn on GPS and retake.'; $('go').disabled=true; }
     }, function(err){
       // device GPS denied / off / timed out — block submission entirely
       box.classList.remove('has');
-      box.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20v10.5H4z"/><circle cx="12" cy="13.5" r="3.6"/></svg>Take the site photo<div class="hint">Use GPS Map Camera so the location is saved</div>';
+      box.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 8.5h3.2l1.8-2.5h6l1.8 2.5H20v10.5H4z"/><circle cx="12" cy="13.5" r="3.6"/></svg>Take the site photo<div class="hint">Keep your phone GPS on when you take the photo</div>';
       S.photo=null; $('go').disabled=true;
       var msg = (err && err.code===1)
         ? 'Location permission is blocked. Enable it for this site in your browser settings, then retake.'
