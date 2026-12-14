@@ -319,30 +319,45 @@ function drawPerf(){
         '<div class="v">'+p.wru+'</div></div>';
     }).join('');
 
-    var recent=(m.daily||[]).slice(-10).reverse();
-    var dailyRows=recent.map(function(d){
-      return '<div style="display:flex;justify-content:space-between;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13.5px">'+
-        '<span style="color:var(--ink-60)">'+esc(d.date)+'</span><b>'+d.wru+'</b></div>';
+    var record = m.record
+      ? '<div style="padding:13px 14px;border-radius:12px;margin-bottom:14px;font-weight:800;font-size:14px;background:var(--swish);color:#fff">🎉 New personal best! You did '+m.record.value+' recharges on '+esc(m.record.date)+' — your highest this month.</div>'
+      : '';
+
+    var pd=r.previous_day||{top5:[]};
+    var pdRows=(pd.top5||[]).map(function(p){
+      return '<div class="row"'+(p.me?' style="background:var(--swish-wash)"':'')+'>'+
+        '<div style="width:24px;font-weight:800;color:var(--ink-60)">'+p.rank+'</div>'+
+        '<div class="t">'+esc(p.name)+(p.me?' <span style="color:var(--swish-dark);font-size:11px;font-weight:800">· you</span>':'')+
+          '<div style="font-size:11px;color:var(--ink-60);font-weight:500">'+esc(p.region)+'</div></div>'+
+        '<div class="v">'+p.wru+'</div></div>';
+    }).join('');
+    var pdMine=(pd.my_rank?'<p class="note">You were #'+pd.my_rank+' on '+esc(pd.label||'')+' with '+pd.my_wru+' recharge'+(pd.my_wru===1?'':'s')+'.</p>':'');
+
+    var dailyRows=(m.daily||[]).map(function(d){
+      return '<div style="display:flex;justify-content:space-between;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13.5px">'+
+        '<span style="color:var(--ink-60)">'+esc(d.date)+(d.record?' <span style="color:var(--swish-dark);font-weight:700">★ best</span>':'')+'</span><b>'+d.wru+'</b></div>';
     }).join('');
 
     el.innerHTML=
-      '<div class="hero"><div class="big">Your performance</div><div class="sub">'+esc(m.region)+' · '+esc(m.wr_code)+'</div></div>'+
-      nudge+
+      '<div class="hero"><div class="big">Your performance</div><div class="sub">'+esc(m.region)+' · '+esc(m.wr_code)+(m.as_of?' · as of '+esc(m.as_of):'')+'</div></div>'+
+      record+ nudge+
       '<div class="tiles">'+rankTile('Overall rank',m.rank_global,m.total_bdes,m.in_top5_global)+
         rankTile(m.region,m.rank_region,m.total_in_region,m.in_top5_region)+'</div>'+
       '<div class="tiles">'+
-        '<div class="tile"><div class="k">Recharges (MTD)</div><div class="v">'+m.wru_mtd+'</div></div>'+
+        '<div class="tile"><div class="k">Recharges (MTD)</div><div class="v">'+m.wru_mtd+'</div>'+
+          '<div style="font-size:11px;color:var(--ink-30);font-weight:600;margin-top:2px">23 Nov – '+esc(m.as_of||'')+'</div></div>'+
         '<div class="tile"><div class="k">Incentive earned</div><div class="v" style="font-size:22px">₹'+money(m.inc_confirmed)+'</div>'+
           (m.inc_potential>0?'<div style="font-size:11px;color:var(--amber);font-weight:800;margin-top:2px">+₹'+money(m.inc_potential)+' pending</div>':'')+'</div>'+
       '</div>'+
       '<h3 style="font-size:15px;margin:18px 0 8px">Weekly incentive</h3>'+
       '<div class="rows">'+weekRows+'</div>'+
       '<p class="note">A week\'s incentive confirms once its D7 retention is above 20%.</p>'+
-      '<h3 style="font-size:15px;margin:20px 0 8px">Leaderboard</h3>'+
+      '<h3 style="font-size:15px;margin:20px 0 8px">Leaderboard · MTD</h3>'+
       '<div class="seg" id="lbSeg"><button data-v="global" class="'+(S.lbView==='global'?'on':'')+'">Overall</button>'+
         '<button data-v="region" class="'+(S.lbView==='region'?'on':'')+'">'+esc(lb.region_name)+'</button></div>'+
       '<div class="rows">'+lbRows+'</div>'+
-      '<h3 style="font-size:15px;margin:20px 0 8px">Recent days</h3>'+
+      (pdRows?('<h3 style="font-size:15px;margin:20px 0 8px">Yesterday\'s top 5 · '+esc(pd.label||'')+'</h3><div class="rows">'+pdRows+'</div>'+pdMine):'')+
+      '<h3 style="font-size:15px;margin:20px 0 8px">Daily recharges</h3>'+
       (dailyRows||'<p class="note">No daily numbers yet.</p>');
 
     [].forEach.call($('lbSeg').children,function(b){ b.onclick=function(){ S.lbView=b.dataset.v; drawPerf(); }; });
