@@ -288,14 +288,16 @@ function drawPerf(){
     if(!r.available) return el.innerHTML='<div class="empty" style="padding-top:60px"><div style="font-size:40px">📊</div><b style="margin-top:10px">Performance</b>'+esc(r.message||'Coming soon.')+'</div>';
     var m=r.me, lb=r.leaderboard; S.lbView=S.lbView||'global';
 
-    var nudge='<div style="padding:12px 14px;border-radius:12px;margin-bottom:14px;font-weight:700;font-size:14px;'+
-      (m.in_top5_global?'background:var(--swish-wash);color:var(--swish-dark)':'background:var(--amber-wash);color:#8a5a00')+'">'+
-      (m.in_top5_global?'🏆 You\'re in the Top 5 — hold your spot!'
-        :'💪 '+m.to_top5_global+' more recharge'+(m.to_top5_global===1?'':'s')+' to crack the Top 5')+'</div>';
+    var nudge = (m.ranked===false)
+      ? '<div style="padding:12px 14px;border-radius:12px;margin-bottom:14px;font-weight:700;font-size:14px;background:var(--mist);color:var(--ink-60)">You\'re marked inactive — not in this month\'s rankings.</div>'
+      : '<div style="padding:12px 14px;border-radius:12px;margin-bottom:14px;font-weight:700;font-size:14px;'+
+        (m.in_top5_global?'background:var(--swish-wash);color:var(--swish-dark)':'background:var(--amber-wash);color:#8a5a00')+'">'+
+        (m.in_top5_global?'🏆 You\'re in the Top 5 — hold your spot!'
+          :'💪 '+m.to_top5_global+' more recharge'+(m.to_top5_global===1?'':'s')+' to crack the Top 5')+'</div>';
 
     function rankTile(label,rank,total,top5){
       return '<div class="tile"><div class="k">'+esc(label)+'</div>'+
-        '<div class="v">#'+rank+' <span style="font-size:13px;color:var(--ink-60);font-weight:600">/ '+total+'</span></div>'+
+        '<div class="v">'+(rank?'#'+rank:'—')+' <span style="font-size:13px;color:var(--ink-60);font-weight:600">/ '+total+'</span></div>'+
         (top5?'<div style="font-size:11px;color:var(--swish-dark);font-weight:800;margin-top:2px">🔥 Top 5</div>':'')+'</div>';
     }
 
